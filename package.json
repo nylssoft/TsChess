@@ -1,0 +1,19 @@
+{
+  "name": "tschess",
+  "version": "0.1.0",
+  "description": "A TypeScript Chess game",
+  "private": true,
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "npm run typecheck && vite build",
+    "start": "vite",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "Niels Stockfleth",
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^7.0.6"
+  }
+}

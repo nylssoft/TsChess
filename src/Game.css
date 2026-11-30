@@ -1,0 +1,480 @@
+* {
+    user-select: none; /* supported by Chrome and Opera */
+    -webkit-user-select: none; /* Safari */
+    -moz-user-select: none; /* Firefox */
+    -ms-user-select: none; /* Internet Explorer/Edge */
+}
+
+body {
+    margin-left: 20pt;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 18pt;
+    background-color: black;
+}
+
+h1 {
+    color: white;
+    position: absolute;
+    top: 5pt;
+    left: 20pt;
+    font-size: 18pt;
+    font-family: Arial, Helvetica, sans-serif;
+    margin: 0pt;
+}
+
+h2 {
+    color: lightyellow;
+}
+
+h3 {
+    color: yellow;
+}
+
+label, ul {
+    color: white;
+    font-size: 18pt;
+    font-family: Arial, Helvetica, sans-serif;
+    margin-right: 5pt;
+}
+
+input {
+    font-size: 18pt;
+    margin: 5pt;
+    user-select: text;
+    -webkit-user-select: text;
+    -moz-user-select: text;
+    -ms-user-select: text;
+}
+
+span {
+    color: white;
+}
+
+p {
+    color: white;
+    font-size: 18pt;
+    font-family: Arial, Helvetica, sans-serif;
+    margin-top: 5pt;
+    margin-bottom: 5pt;
+}
+
+canvas {
+    margin-top: 48px;
+}
+
+#timer-black, #timer-white {
+    margin-left: 100pt;
+}
+
+.username {
+    margin-right: 10pt;
+    margin-left: 10pt;
+}
+
+.quitbutton {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.content {
+    margin-top: 0pt;
+}
+
+.black {
+    color: black;
+}
+
+.white {
+    color: white;
+}
+
+.external {
+    color: yellow;
+}
+
+.help-button {
+    margin-left: 10pt;
+}
+
+.help-button:hover {
+    background-color: lightblue;
+}
+
+.help-div {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: #007400;
+    opacity: 0.90;
+    z-index: 10;
+}
+
+.help-content {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    right: 20px;
+}
+
+.error {
+    margin-top: 10pt;
+    color: orange;
+}
+
+.options {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 18pt;
+    margin-bottom: 10pt;
+    min-width: 100pt;
+}
+
+.optionslabel1 {
+    display: inline-block;
+    width: 130pt;
+}
+
+.optionslabel2 {
+    display: inline-block;
+    width: 60pt;
+}
+
+.player-img {
+    border-radius: 50%;
+    z-index: -2;
+    vertical-align: middle;
+    margin: 5pt;
+}
+
+.infoimages {
+    margin-top: 20pt;
+}
+
+.main {
+    position: absolute;
+    top: 0pt;
+    bottom: 20pt;
+    left: 20pt;
+    right: 20pt;
+}
+
+.header-profile-photo {
+    border-radius: 50%;
+    position: fixed;
+    top: 2pt;
+    right: 2pt;
+}
+
+.active-background {
+    background-color: #007400;
+}
+
+.inactive-background {
+    background-color: #004400;
+}
+
+.confirmation {
+    color: white;
+    font-size: 18pt;
+    font-family: Arial, Helvetica, sans-serif;
+    margin-top: 5pt;
+    margin-bottom: 5pt;
+    margin-right: 5pt;
+}
+
+.gametype {
+    display: inline;
+    margin-right: 5pt;
+    margin-top: 5pt;
+    margin-bottom: 5pt;
+}
+
+.gameoption {
+    display: inline-block;
+    margin-right: 5pt;
+    margin-top: 5pt;
+    margin-bottom: 5pt;
+}
+
+.copyright {
+    font-size: 8pt;
+    font-family: Arial, Helvetica, sans-serif;
+    color: lightgreen;
+}
+
+.actions-section {
+    min-height: 60px;
+}
+
+.logout-button {
+    background-color: blue;
+    border: 2px solid #008CBA;
+    color: white;
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    transition-duration: 0.4s;
+    cursor: pointer;
+    font-size: 8pt;
+    margin-left: 15pt;
+}
+
+.logout-button:hover {
+    background-color: #008CBA;
+    color: darkblue;
+}
+
+.button {
+    background-color: blue;
+    border: 2px solid #008CBA;
+    color: white;
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    transition-duration: 0.4s;
+    cursor: pointer;
+    font-size: 18pt;
+    margin-top: 5pt;
+    margin-right: 10pt;
+    padding: 5pt;
+}
+
+.button:hover {
+    background-color: #008CBA;
+    color: darkblue;
+}
+
+/* from https://www.w3schools.com/howto/tryit.asp?filename=tryhow_css_custom_checkbox */
+/* The container */
+.container-checkbox {
+    display: inline;
+    position: relative;
+    padding-left: 25px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    font-size: 13pt;
+    font-family: Arial, Helvetica, sans-serif;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+}
+
+/* Hide the browser's default checkbox */
+.container-checkbox input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+}
+
+/* Create a custom checkbox */
+.checkmark-checkbox {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 20px;
+    width: 20px;
+    background-color: #eee;
+}
+
+/* On mouse-over, add a grey background color */
+.container-checkbox:hover input ~ .checkmark-checkbox {
+    background-color: #ccc;
+}
+
+/* When the checkbox is checked, add a blue background */
+.container-checkbox input:checked ~ .checkmark-checkbox {
+    background-color: #2196F3;
+}
+
+/* Create the checkmark/indicator (hidden when not checked) */
+.checkmark-checkbox:after {
+    content: "";
+    position: absolute;
+    display: none;
+}
+
+/* Show the checkmark when checked */
+.container-checkbox input:checked ~ .checkmark-checkbox:after {
+    display: block;
+}
+
+/* Style the checkmark/indicator */
+.container-checkbox .checkmark-checkbox:after {
+    left: 7px;
+    top: 3px;
+    width: 5px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 3px 3px 0;
+    -webkit-transform: rotate(45deg);
+    -ms-transform: rotate(45deg);
+    transform: rotate(45deg);
+}
+
+/* The container */
+.container-radiobutton {
+    display: inline;
+    position: relative;
+    padding-left: 25px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    font-size: 13pt;
+    font-family: Arial, Helvetica, sans-serif;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+}
+
+/* Hide the browser's default radio button */
+.container-radiobutton input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Create a custom radio button */
+.checkmark-radiobutton {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 20px;
+    width: 20px;
+    background-color: #eee;
+    border-radius: 50%;
+}
+
+/* On mouse-over, add a grey background color */
+.container-radiobutton:hover input ~ .checkmark-radiobutton {
+    background-color: #ccc;
+}
+
+/* When the radio button is checked, add a blue background */
+.container-radiobutton input:checked ~ .checkmark-radiobutton {
+    background-color: #2196F3;
+}
+
+/* Create the indicator (the dot/circle - hidden when not checked) */
+.checkmark-radiobutton:after {
+    content: "";
+    position: absolute;
+    display: none;
+}
+
+/* Show the indicator (dot/circle) when checked */
+.container-radiobutton input:checked ~ .checkmark-radiobutton:after {
+    display: block;
+}
+
+/* Style the indicator (dot/circle) */
+.container-radiobutton .checkmark-radiobutton:after {
+    top: 7px;
+    left: 8px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: white;
+}
+
+.hide {
+    display: none;
+}
+
+.show {
+    display: block;
+}
+
+@media (max-width: 480px) {
+
+    body {
+        font-size: 11pt;
+        margin-left: 5pt;
+    }
+
+    p, span, label, li, .confirmation {
+        font-size: 11pt;
+    }
+
+    h1 {
+        top: 0;
+        padding: 0;
+        font-size: 11pt;
+        left: 12pt;
+    }
+
+    .username-input {
+        width: 100pt;
+        font-size: 11pt;
+    }
+
+    .container-radiobutton {
+        padding-left: 15px;
+        font-size: 11pt;
+    }
+
+    .checkmark-radiobutton {
+        height: 12px;
+        width: 12px;
+    }
+
+    .container-radiobutton .checkmark-radiobutton:after {
+        top: 5px;
+        left: 4px;
+        width: 3px;
+        height: 3px;
+    }
+
+    .container-checkbox {
+        padding-left: 17px;
+        font-size: 11pt;
+    }
+
+    .checkmark-checkbox {
+        height: 15px;
+        width: 15px;
+    }
+
+    .container-checkbox .checkmark-checkbox:after {
+        left: 5px;
+        top: 1px;
+        width: 3px;
+        height: 8px;
+        border-width: 0 3px 3px 0;
+    }
+
+    .button {
+        font-size: 11pt;
+    }
+
+    .player-img {
+        width: 45px;
+        height: 45px;
+    }
+
+    .copyright {
+        font-size: 7pt;
+    }
+
+    .help-button {
+        margin-left: 10pt;
+        transform: translateY(4pt);
+    }
+
+    .options {
+        font-size: 11pt;
+    }
+
+    .optionslabel1 {
+        width: 80pt;
+    }
+
+    .optionslabel2 {
+        width: 40pt;
+    }
+}
+

@@ -67,10 +67,20 @@ beforeEach(() => {
         createElement: tag => new Element(tag),
         getElementById: id => find(body, element => element.id === id),
     };
+    let url = new URL("http://localhost:8080/chess/");
+    const location = {
+        get href() { return url.href; },
+        set href(value) { url = new URL(value, url); },
+        get search() { return url.search; },
+        set search(value) { url.search = value; },
+        get pathname() { return url.pathname; },
+        get origin() { return url.origin; },
+    };
     globalThis.window = {
         localStorage: storage(),
         sessionStorage: storage(),
-        location: { search: "", href: "http://localhost:8080/chess/", origin: "http://localhost:8080" },
+        location,
+        history: { replaceState: (_state, _title, value) => { location.href = value; } },
         matchMedia: () => ({ matches: false }),
         innerWidth: 1000,
         innerHeight: 800,
@@ -135,16 +145,21 @@ test("login, computer setup and a move use the chess API and ticket", t => {
     assert.deepEqual(JSON.parse(move.init.body), { FromRow: 1, FromColumn: 0, ToRow: 2, ToColumn: 0 });
 });
 
-test("authentication-required login stays on the page and reports the error", t => {
+test("authentication-required login opens the portal in the same tab", t => {
+    const requestedName = "Alice &+?#";
     t.mock.method(utils, "fetch_api_call", (url, _init, resolve) => {
         if (url === "/api/chess/model") resolve({ state: { state: 1 }, allUsers: [], currentUser: null });
         else if (url === "/api/chess/login") resolve({ state: 2, isAuthenticationRequired: true });
         else assert.fail(`Unexpected request: ${url}`);
     });
     chess.renderInit();
-    document.getElementById("username-id").value = "Alice";
+    document.getElementById("username-id").value = ` ${requestedName} `;
     find(document.body, element => element.textContent === "BUTTON_LOGIN").fire("click");
-    assert.match(document.getElementById("login-error-id").textContent, /Authentication is required/);
+    assert.equal(window.location.pathname, "/desktop/");
+    const params = new URLSearchParams(window.location.search);
+    assert.equal(params.get("return"), "chess");
+    assert.equal(params.get("username"), requestedName);
+    assert.equal(window.sessionStorage.getItem("chess-portal-login-name"), requestedName);
     assert.equal(window.localStorage.getItem("chessticket"), null);
 });
 
@@ -186,4 +201,69 @@ test("reports API errors to the caller", async t => {
     t.mock.method(console, "error", () => {});
     const message = await new Promise(resolve => utils.fetch_api_call("api/chess/model", undefined, () => resolve("unexpected success"), resolve));
     assert.equal(message, "503 Unavailable");
+});
+
+test("portal return verifies the account before joining and surfaces failed joins", t => {
+    t.mock.method(utils, "get_locale", () => "en");
+    window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "portal-token", requiresPass2: false }));
+    let user = { name: "alice" };
+    let loginResult = { state: 2, ticket: "game-ticket" };
+    let loginError;
+    let boardFull = false;
+    const requests = [];
+    t.mock.method(utils, "fetch_photo", () => {});
+    t.mock.method(utils, "fetch_api_call", (url, init, resolve, reject) => {
+        requests.push({ url, init });
+        if (url === "/api/pwdman/user") resolve(user);
+        else if (url === "/api/chess/login") {
+            if (loginError) reject(loginError);
+            else resolve(loginResult);
+        } else if (url === "/api/chess/model") {
+            const joined = init.headers.ticket;
+            resolve({
+                state: { state: 1 }, isBoardFull: boardFull,
+                allUsers: boardFull ? [{ name: "Bob" }, { name: "Other" }] : joined ? [user] : [],
+                currentUser: joined ? user : null,
+            });
+        } else assert.fail(`Unexpected request: ${url}`);
+    });
+    const returnFromPortal = () => {
+        window.sessionStorage.setItem("chess-portal-login-name", "Alice");
+        window.location.href = "/chess/?portal-login=1";
+        chess.renderInit();
+        assert.equal(window.location.search, "");
+        assert.equal(window.sessionStorage.getItem("chess-portal-login-name"), null);
+    };
+
+    returnFromPortal();
+    const login = requests.find(request => request.url === "/api/chess/login");
+    assert.equal(JSON.parse(login.init.body), "Alice");
+    assert.equal(login.init.headers.token, "portal-token");
+    assert.equal(window.sessionStorage.getItem("chessticket"), "game-ticket");
+
+    window.sessionStorage.removeItem("chessticket");
+    window.localStorage.setItem("chessticket", "other-ticket");
+    user = { name: "Bob" };
+    boardFull = true;
+    const count = requests.filter(request => request.url === "/api/chess/login").length;
+    returnFromPortal();
+    assert.equal(requests.filter(request => request.url === "/api/chess/login").length, count);
+    assert.equal(requests.at(-1).init.headers.ticket, undefined);
+    assert.match(document.getElementById("login-error-id").textContent, /different account/);
+
+    boardFull = false;
+    user = { name: "Alice" };
+    loginError = "Board unavailable";
+    returnFromPortal();
+    assert.equal(document.getElementById("login-error-id").textContent, "Board unavailable");
+
+    loginError = undefined;
+    loginResult = { state: 3, isAuthenticationRequired: true };
+    returnFromPortal();
+    assert.match(document.getElementById("login-error-id").textContent, /Could not join/);
+    assert.equal(window.location.pathname, "/chess/");
+
+    window.sessionStorage.removeItem("pwdman-state");
+    returnFromPortal();
+    assert.match(document.getElementById("login-error-id").textContent, /not completed/);
 });

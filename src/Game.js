@@ -1,5 +1,6 @@
 import { controls } from "./Controls";
 import { utils, _T } from "./Platform";
+import { portalLoginMessage } from "./PortalLogin";
 import "./Game.css";
 import helpImage from "./assets/help.png";
 import default1 from "./assets/default1.png";
@@ -30,6 +31,8 @@ export const chess = (() => {
     let dirtyClock;
 
     let currentUser;
+    let loginError;
+    let suppressSavedTicket = false;
     let photos = {};
     let guestMode = false;
 
@@ -60,7 +63,7 @@ export const chess = (() => {
 
     const delayLastMoved = 30; // 30 frames = 0.5 seconds
 
-    let version = "2.0.10";
+    let version = "1.0.0";
 
     // helper
 
@@ -926,8 +929,11 @@ export const chess = (() => {
                 }
                 else {
                     renderLogin(divMain);
-                    controls.createDiv(divMain, "error").id = "login-error-id";
                 }
+                const error = controls.createDiv(divMain, "error");
+                error.id = "login-error-id";
+                error.setAttribute("role", "alert");
+                if (loginError) error.textContent = loginError;
                 renderCopyright(divMain);
             }
         }
@@ -956,7 +962,23 @@ export const chess = (() => {
         const params = new URLSearchParams(window.location.search);
         embedded = params.has("embedded");
         guestMode = params.has("guest");
-        ticket = guestMode ? undefined : getTicket();
+        if (params.has("portal-login")) {
+            window.history.replaceState(null, "", window.location.pathname);
+            suppressSavedTicket = true;
+            const name = utils.get_session_storage("chess-portal-login-name");
+            utils.remove_session_storage("chess-portal-login-name");
+            if (!name || !currentUser || !utils.get_authentication_token()) {
+                loginError = portalLoginMessage("missingSession", utils.get_locale());
+            }
+            else if (name.toLowerCase() !== currentUser.name.toLowerCase()) {
+                loginError = portalLoginMessage("wrongAccount", utils.get_locale());
+            }
+            else {
+                joinGame(name, true);
+                return;
+            }
+        }
+        ticket = guestMode || suppressSavedTicket ? undefined : getTicket();
         if (params.has("preview")) {
             previewMoves = true;
         }
@@ -1083,38 +1105,55 @@ export const chess = (() => {
     const btnLogin_click = () => {
         const name = inputUsername.value.trim();
         if (name.length > 0) {
-            disablePollState();
-            let token = utils.get_authentication_token();
-            if (!token) {
-                token = "";
-            }
-            utils.fetch_api_call("/api/chess/login",
-                {
-                    method: "POST",
-                    headers: { "Accept": "application/json", "Content-Type": "application/json", "token": token },
-                    body: JSON.stringify(name)
-                },
-                (loginModel) => {
-                    if (utils.is_debug()) {
-                        utils.debug(`LOGIN (button). New state is ${loginModel.state}.`);
-                        utils.debug(loginModel);
-                    }
-                    setState(loginModel.state);
-                    if (loginModel.isAuthenticationRequired) {
-                        document.getElementById("login-error-id").textContent = "Authentication is required to play with this name.";
-                        enablePollState();
+            loginError = undefined;
+            joinGame(name);
+        }
+    };
+
+    const joinGame = (name, fromPortal = false) => {
+        disablePollState();
+        let token = utils.get_authentication_token();
+        if (!token) {
+            token = "";
+        }
+        utils.fetch_api_call("/api/chess/login",
+            {
+                method: "POST",
+                headers: { "Accept": "application/json", "Content-Type": "application/json", "token": token },
+                body: JSON.stringify(name)
+            },
+            (loginModel) => {
+                if (utils.is_debug()) {
+                    utils.debug(`LOGIN. New state is ${loginModel.state}.`);
+                    utils.debug(loginModel);
+                }
+                setState(loginModel.state);
+                if (loginModel.isAuthenticationRequired) {
+                    if (!fromPortal) {
+                        utils.set_session_storage("chess-portal-login-name", name);
+                        window.location.href = `/desktop/?return=chess&username=${encodeURIComponent(name)}`;
                         return;
                     }
-                    else if (loginModel.ticket && loginModel.ticket.length > 0) {
-                        setTicket(loginModel.ticket);
-                    }
+                    loginError = portalLoginMessage("noTicket", utils.get_locale());
+                }
+                else if (loginModel.ticket && loginModel.ticket.length > 0) {
+                    setTicket(loginModel.ticket);
+                    suppressSavedTicket = false;
+                }
+                else if (fromPortal) {
+                    loginError = portalLoginMessage("noTicket", utils.get_locale());
+                }
+                render();
+            },
+            (errMsg) => {
+                loginError = errMsg;
+                if (fromPortal) {
                     render();
-                },
-                (errMsg) => {
-                    document.getElementById("login-error-id").textContent = errMsg;
-                    enablePollState();
-                });
-        }
+                    return;
+                }
+                document.getElementById("login-error-id").textContent = loginError;
+                enablePollState();
+            });
     };
 
     const btnPlayComputer_click = () => {

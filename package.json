@@ -1,6 +1,6 @@
 {
   "name": "tschess",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A TypeScript Chess game",
   "private": true,
   "scripts": {

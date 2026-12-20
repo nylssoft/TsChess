@@ -126,7 +126,7 @@ function pointer(canvas, name, row, column, black = false, extra = {}) {
     });
 }
 
-test("registered user's profile photo is absent from headers while player photos remain", t => {
+test("registered user's header omits account name and photo while player photos remain", t => {
     const user = { name: "Alice", photo: "alice-photo.png" };
     window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "token", requiresPass2: false }));
     t.mock.method(utils, "fetch_api_call", (url, _init, resolve) => {
@@ -142,7 +142,7 @@ test("registered user's profile photo is absent from headers while player photos
     });
 
     chess.renderInit();
-    assert.ok(find(document.body, e => e.tagName === "h1" && e.textContent === `Alice - ${translate("HEADER_CHESS")}`));
+    assert.equal(find(document.body, e => e.tagName === "h1").textContent, translate("HEADER_CHESS"));
     assert.ok(find(document.body, e => e["aria-label"] === translate("BUTTON_HELP")));
     assert.equal(find(document.body, e => e.src === user.photo), undefined);
     document.getElementById("chess-mode-multiplayer").fire("click");
@@ -151,6 +151,7 @@ test("registered user's profile photo is absent from headers while player photos
     assert.equal(find(document.body, e => e.src === user.photo), undefined);
     find(document.body, e => e.textContent === translate("BUTTON_BACK")).fire("click");
     document.getElementById("chess-mode-computer").fire("click");
+    assert.equal(find(document.body, e => e.tagName === "h1").textContent, translate("HEADER_CHESS"));
     assert.equal(find(document.body, e => e.src === user.photo), undefined);
     assert.ok(find(document.body, e => e["aria-label"] === translate("BUTTON_HELP")));
 });
@@ -199,6 +200,9 @@ test("multiplayer login, setup and a scaled move use the chess API and ticket", 
     document.getElementById("mycolor").value = "W";
     document.getElementById("gameoption").value = "chess30";
     find(document.body, element => element.textContent === "BUTTON_START_GAME").fire("click");
+    assert.equal(find(document.body, e => e.tagName === "h1").textContent, translate("HEADER_CHESS"));
+    assert.ok(find(document.body, e => e.tagName === "span" && e.textContent === "Alice"));
+    assert.ok(find(document.body, e => e.tagName === "span" && e.textContent === "Computer"));
     const start = requests.find(request => request.url === "/api/chess/newgame");
     assert.equal(start.init.headers.ticket, "ticket-123");
     assert.deepEqual(JSON.parse(start.init.body), { MyColor: "W", GameOption: "chess30", Level: 1 });

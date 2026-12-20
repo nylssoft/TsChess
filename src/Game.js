@@ -726,9 +726,8 @@ export const chess = (() => {
 
     const renderHeader = (parent) => {
         if (embedded) return;
-        let title = currentUser ? `${currentUser.name} - ${_T("HEADER_CHESS")}` : _T("HEADER_CHESS");
         const header = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mb-3");
-        controls.create(header, "h1", "h4 mb-0 me-auto text-break", title);
+        controls.create(header, "h1", "h4 mb-0 me-auto text-break", _T("HEADER_CHESS"));
         controls.createImageButton(header, _T("BUTTON_HELP"), () => onUpdateHelp(true), helpImage, 24);
     };
 

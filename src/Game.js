@@ -730,9 +730,6 @@ export const chess = (() => {
         const header = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mb-3");
         controls.create(header, "h1", "h4 mb-0 me-auto text-break", title);
         controls.createImageButton(header, _T("BUTTON_HELP"), () => onUpdateHelp(true), helpImage, 24);
-        if (currentUser && currentUser.photo) {
-            controls.createImg(header, "rounded-circle", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
-        }
     };
 
     const renderUserList = (parent, showPlayers = true) => {

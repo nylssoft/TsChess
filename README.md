@@ -29,12 +29,12 @@ dialog styled with Bootstrap.
 
 Multiplayer requires MynaAPIServer with its chess service. Local computer play
 does not call the server's chess endpoints or require a server chess engine.
-Translations, account features, and localized Help still come from MynaAPIServer.
+Translations and account features still come from MynaAPIServer. The help dialog
+contains bundled German and English instructions selected using the current language.
 If a name requires authentication, the game opens TsMynaPortal at
 `/desktop/?return=chess` in the same tab. After sign-in it returns to `/chess/`
 and joins automatically only if the signed-in account matches the requested
-name. A different account produces an error without joining. The help button
-uses the server's localized instructions.
+name. A different account produces an error without joining.
 
 ## Development
 
@@ -47,6 +47,8 @@ For portal sign-in, deploy the game at `/chess/` and a compatible TsMynaPortal
 at `/desktop/` on the same origin (including the port). Local testing also
 requires a single origin that proxies both Vite applications; opening them on
 separate ports directly does not share the login session.
+On startup, Chess uses the portal's current language from the same tab and
+origin; without it, the existing saved-language and browser-language fallbacks apply.
 
 The **Build TsChess** GitHub Actions workflow can be run manually to build the application and download the `dist` artifact.
 

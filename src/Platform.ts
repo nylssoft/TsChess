@@ -36,7 +36,8 @@ export const utils = {
         document.documentElement.lang = locale;
     },
     get_locale(): string {
-        return locale || storage("localStorage", "locale") || storage("sessionStorage", "locale") || navigator.language;
+        return locale || storage("sessionStorage", "portal-display-locale") || storage("localStorage", "locale") ||
+            storage("sessionStorage", "locale") || navigator.language;
     },
     fetch_api_call(url: string, init: RequestInit | undefined, resolve: (value: unknown) => void, reject?: (message: string) => void): void {
         void fetchJson(url.startsWith("/") ? url : `/${url}`, init).then(resolve).catch((error: unknown) => {

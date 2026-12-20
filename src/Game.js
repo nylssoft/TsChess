@@ -3,6 +3,7 @@ import { utils, _T } from "./Platform";
 import { portalLoginMessage } from "./PortalLogin";
 import { ComputerChess } from "./ComputerChess";
 import { gameModeMessage } from "./GameMode";
+import { getHelpText } from "./Help";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./Game.css";
 import helpImage from "./assets/help.png";
@@ -1206,14 +1207,7 @@ export const chess = (() => {
             const mdDiv = controls.createDiv(contentDiv, "text-break");
             controls.create(contentDiv, "p", "small text-body-secondary mt-3 mb-2",
                 `${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
-            utils.fetch_api_call(`/api/pwdman/markdown/help-chess?locale=${encodeURIComponent(utils.get_locale())}`, undefined,
-                html => { mdDiv.innerHTML = html; },
-                error => {
-                    console.error(error);
-                    mdDiv.textContent = error;
-                    mdDiv.className = "alert alert-danger";
-                    mdDiv.setAttribute("role", "alert");
-                });
+            mdDiv.innerHTML = getHelpText(utils.get_locale());
             helpDiv.showModal();
             controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
         }

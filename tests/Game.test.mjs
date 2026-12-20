@@ -241,19 +241,23 @@ test("computer choice needs no chess API or login, supports both colors, and can
     document.getElementById("mycolor").value = "B";
     find(document.body, e => e.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
     assert.equal(timers.size, 1);
+    find(document.body, e => e["aria-label"] === "BUTTON_HELP").fire("click");
+    assert.equal(timers.size, 0);
+    find(document.body, e => e.tagName === "dialog").fire("cancel", { preventDefault() {} });
+    assert.equal(timers.size, 1);
     find(document.body, e => e.value === "EndGame").fire("click");
     find(document.body, e => e.value === "EndGameYes").fire("click");
     assert.equal(timers.size, 0);
     assert.ok(document.getElementById("chess-mode-computer"));
 });
 
-test("mode selection hides shared players, Back returns, and Help remains dismissible on failure", t => {
-    t.mock.method(console, "error", () => {});
-    t.mock.method(utils, "fetch_api_call", (url, _init, resolve, reject) => {
+test("mode selection hides shared players and Help displays bundled translations", t => {
+    let locale = "de-DE";
+    t.mock.method(utils, "get_locale", () => locale);
+    t.mock.method(utils, "fetch_api_call", (url, _init, resolve) => {
         if (url === "/api/chess/model") resolve({
             state: { state: 1 }, allUsers: [{ name: "Bob" }, { name: "Other" }], isBoardFull: true,
         });
-        else if (url.includes("/markdown/help-chess")) reject("Help unavailable");
         else assert.fail(`Unexpected request: ${url}`);
     });
     t.mock.method(utils, "fetch_photo", () => {});
@@ -267,8 +271,22 @@ test("mode selection hides shared players, Back returns, and Help remains dismis
     const dialog = find(document.body, e => e.tagName === "dialog");
     assert.equal(dialog.open, true);
     assert.ok(find(dialog, e => e.textContent === "TEXT_COPYRIGHT_YEAR COPYRIGHT"));
-    assert.equal(find(dialog, e => e.role === "alert").textContent, "Help unavailable");
+    const helpText = find(dialog, e => e.className === "text-break").innerHTML;
+    assert.match(helpText, /Hilfe für Schach/);
+    assert.match(helpText, /https:\/\/de\.wikipedia\.org\/wiki\/Schach/);
+    assert.match(helpText, /Im Mehrspielermodus.*Blitzschach/);
+    assert.match(helpText, /nicht im Computerspiel|im Computerspiel nicht/);
     dialog.fire("keydown", { key: "Escape", preventDefault() {} });
+    assert.equal(find(document.body, e => e.tagName === "dialog"), undefined);
+    locale = "en-US";
+    find(document.body, e => e["aria-label"] === "BUTTON_HELP").fire("click");
+    const englishDialog = find(document.body, e => e.tagName === "dialog");
+    const englishText = find(englishDialog, e => e.className === "text-break").innerHTML;
+    assert.match(englishText, /Chess help/);
+    assert.match(englishText, /https:\/\/en\.wikipedia\.org\/wiki\/Chess/);
+    assert.match(englishText, /Multiplayer.*fast chess/);
+    assert.match(englishText, /not available in computer games/);
+    englishDialog.fire("cancel", { preventDefault() {} });
     assert.equal(find(document.body, e => e.tagName === "dialog"), undefined);
 });
 

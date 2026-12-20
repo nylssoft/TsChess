@@ -27,6 +27,8 @@ export const chess = (() => {
     let computerGame;
     let computerMoveTimer;
 
+    const computerMoveDelay = 750;
+
     let ticket;
     let model;
     let pollStateEnabled = false;
@@ -53,7 +55,8 @@ export const chess = (() => {
     let selectedFigure;
     let previewMoves = false;
 
-    let frameCounterlastMoved = 0;
+    let lastMoveHighlightTimeRemaining = 0;
+    let lastFrameTime;
 
     let simulate = false;
     let simulateCounter = 0;
@@ -65,7 +68,7 @@ export const chess = (() => {
     const colorPreview = "black";
     const colorMoves = [colorSelection, "yellow"];
 
-    const delayLastMoved = 30; // 30 frames = 0.5 seconds
+    const delayLastMoved = 500;
 
     // helper
 
@@ -340,13 +343,16 @@ export const chess = (() => {
         })));
     };
 
-    const draw = () => {
-        if (frameCounterlastMoved > 0) {
-            frameCounterlastMoved--;
-            if (frameCounterlastMoved == 0) {
+    const draw = (timestamp) => {
+        if (lastFrameTime !== undefined && lastMoveHighlightTimeRemaining > 0) {
+            lastMoveHighlightTimeRemaining = Math.max(0,
+                lastMoveHighlightTimeRemaining - (timestamp - lastFrameTime));
+            if (lastMoveHighlightTimeRemaining <= 0.01) {
+                lastMoveHighlightTimeRemaining = 0;
                 dirty = true;
             }
         }
+        lastFrameTime = timestamp;
         if (canvas && (dirty || dirtyClock)) {
             let ctx = canvas.getContext("2d");
             if (dirty) {
@@ -356,7 +362,7 @@ export const chess = (() => {
                 if (selectedFigure) {
                     drawSelectionRect(ctx, selectedFigure);
                 }
-                if (isPlaying() && (isActivePlayer() || guestMode) && frameCounterlastMoved > 0) {
+                if (isPlaying() && (isActivePlayer() || guestMode) && lastMoveHighlightTimeRemaining > 0) {
                     let idx = 0;
                     let color;
                     model.board.lastMoves.forEach(lm => {
@@ -571,7 +577,7 @@ export const chess = (() => {
                 model = m;
                 if (isPlaying()) {
                     if (isActivePlayer() || guestMode) {
-                        frameCounterlastMoved = delayLastMoved;
+                        lastMoveHighlightTimeRemaining = delayLastMoved;
                     }
                     updateLastMovedButton();
                     updateGiveUpButton();
@@ -635,13 +641,16 @@ export const chess = (() => {
             computerMoveTimer = undefined;
             if (computerGame !== game) return;
             try {
-                if (!game.getModel().board.gameOver) game.moveComputer();
+                if (!game.getModel().board.gameOver) {
+                    game.moveComputer();
+                    lastMoveHighlightTimeRemaining = delayLastMoved;
+                }
                 refreshComputerGame();
             }
             catch (error) {
                 handleError(error);
             }
-        }, 200);
+        }, computerMoveDelay);
     };
 
     const refreshComputerGame = () => {
@@ -1085,7 +1094,7 @@ export const chess = (() => {
         computerGame = undefined;
         dirty = false;
         dirtyClock = false;
-        frameCounterlastMoved = delayLastMoved;
+        lastMoveHighlightTimeRemaining = delayLastMoved;
         const token = utils.get_authentication_token();
         if (!token) {
             render();
@@ -1353,7 +1362,7 @@ export const chess = (() => {
     };
 
     const btnLastMove_click = () => {
-        frameCounterlastMoved = delayLastMoved;
+        lastMoveHighlightTimeRemaining = delayLastMoved;
         dirty = true;
     };
 

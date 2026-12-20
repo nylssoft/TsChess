@@ -9,6 +9,7 @@ let chess;
 let utils;
 let translate;
 let timers;
+let timerDelays;
 
 class Element {
     constructor(tag) {
@@ -77,6 +78,7 @@ after(async () => {
 
 beforeEach(() => {
     timers = new Map();
+    timerDelays = new Map();
     let timerId = 0;
     const body = new Element("body");
     globalThis.document = {
@@ -103,7 +105,12 @@ beforeEach(() => {
         innerWidth: 1000,
         innerHeight: 800,
         requestAnimationFrame() {},
-        setTimeout(handler) { timers.set(++timerId, handler); return timerId; },
+        setTimeout(handler, delay) {
+            const id = ++timerId;
+            timers.set(id, handler);
+            timerDelays.set(id, delay);
+            return id;
+        },
         clearTimeout(id) { timers.delete(id); },
     };
 });
@@ -219,6 +226,7 @@ test("computer choice needs no chess API or login, supports both colors, and can
     pointer(canvas, "pointerdown", 3, 4);
     assert.equal(timers.size, 1);
     const [id, turn] = [...timers][0];
+    assert.equal(timerDelays.get(id), 750);
     timers.delete(id);
     turn();
     assert.equal(timers.size, 0);
@@ -291,6 +299,51 @@ test("guest view does not reuse or clear a player's saved ticket", t => {
     chess.renderInit();
     assert.equal(window.localStorage.getItem("chessticket"), "player-ticket");
     assert.ok(find(document.body, element => element.textContent === "INFO_NO_RUNNING_GAME"));
+});
+
+test("last-move highlight lasts half a second at 120 Hz", t => {
+    window.location.search = "?guest";
+    const frames = [];
+    window.requestAnimationFrame = callback => frames.push(callback);
+    t.mock.method(utils, "fetch_api_call", (_url, _init, resolve) => resolve({
+        state: { state: 1, whiteClock: 60000, blackClock: 60000 },
+        allUsers: [],
+        currentUser: null,
+        board: {
+            gameStarted: true, gameOver: false, whitePlayer: "Alice", blackPlayer: "Bob",
+            currentColor: "W",
+            figures: [{ type: "P", color: "W", row: 2, column: 0, moves: [] }],
+            lastMoves: [{ figure: { type: "P", color: "W", row: 2, column: 0, moves: [] }, row: 1, column: 0 }],
+        },
+    }));
+    chess.renderInit();
+
+    let fillCount = 0;
+    let strokeCount = 0;
+    const canvas = document.getElementById("playground-id");
+    canvas.getContext = () => ({
+        beginPath() {},
+        fillRect() { fillCount++; },
+        drawImage() {},
+        strokeRect() { strokeCount++; },
+    });
+    const drawFrame = timestamp => {
+        const callback = frames.shift();
+        assert.ok(callback, "expected the next animation frame");
+        callback(timestamp);
+    };
+
+    drawFrame(0);
+    const initialFillCount = fillCount;
+    assert.ok(initialFillCount > 0);
+    assert.equal(strokeCount, 2);
+    for (let frame = 1; frame < 60; frame++) {
+        drawFrame(frame * 1000 / 120);
+    }
+    assert.equal(fillCount, initialFillCount, "the highlighted board should remain visible before 500 ms");
+
+    drawFrame(500);
+    assert.ok(fillCount > initialFillCount, "the highlight should clear at 500 ms");
 });
 
 test("piece image loading reports failures", async () => {

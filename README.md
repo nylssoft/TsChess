@@ -4,9 +4,32 @@ TsChess is a browser-based chess game migrated from MynaAPIServer. The original 
 
 ## Playing
 
-Enter a name to join the shared game, then choose a computer game or wait for another player. Choose your color, time limit and, for computer games, engine and level. Select or drag a piece to make a move; the server validates moves and controls the computer opponent. You can view the last move, resign, start another game, or watch as a guest when the board is full.
+First choose **Computer game** or **Multiplayer**. Computer play needs no name,
+account login, or free server board. Multiplayer opens the existing player-name
+flow; **Back** returns to mode selection. Saved multiplayer sessions resume
+directly. Choose your color and time limit, then select or drag a piece with
+a mouse or touch input. You can view the last move, resign, start another game,
+or watch multiplayer as a guest when its board is full.
 
-The game requires MynaAPIServer with its chess service and configured chess engines.
+Computer games run entirely in the browser. The bundled `chess.js` library
+enforces standard chess rules, including castling, en passant, checkmate and
+draws. The simple opponent uses a two-ply alpha-beta search with material and
+basic pawn-development/centralization scoring. It is not intended to be a
+strong chess engine. Pawns automatically promote to queens. Computer games
+have no configurable engine or level and are not saved across page reloads.
+Multiplayer rules, clocks, and moves remain server-controlled.
+
+The UI uses bundled Bootstrap 5 controls and responsive layouts. The square
+board fits the available width and resizes with the screen; player names,
+clocks and captured pieces sit outside the canvas and wrap on small screens.
+Custom CSS only disables browser pan/zoom gestures on the interactive board.
+The compact footer displays `Chess v<version>` from `package.json`, alongside
+the existing exit action. Copyright information appears in the native Help
+dialog styled with Bootstrap.
+
+Multiplayer requires MynaAPIServer with its chess service. Local computer play
+does not call the server's chess endpoints or require a server chess engine.
+Translations, account features, and localized Help still come from MynaAPIServer.
 If a name requires authentication, the game opens TsMynaPortal at
 `/desktop/?return=chess` in the same tab. After sign-in it returns to `/chess/`
 and joins automatically only if the signed-in account matches the requested

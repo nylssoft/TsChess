@@ -1,6 +1,6 @@
 {
   "name": "tschess",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A TypeScript Chess game",
   "private": true,
   "scripts": {
@@ -12,6 +12,10 @@
   "keywords": [],
   "author": "Niels Stockfleth",
   "license": "GPL-3.0-only",
+  "dependencies": {
+    "bootstrap": "^5.3.7",
+    "chess.js": "^1.4.0"
+  },
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^7.0.6"

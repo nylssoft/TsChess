@@ -1,11 +1,14 @@
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "vite";
 
 let server;
 let chess;
 let utils;
 let translate;
+let timers;
 
 class Element {
     constructor(tag) {
@@ -13,11 +16,19 @@ class Element {
         this.children = [];
         this.listeners = {};
         this.style = {};
-        this.classList = { toggle() {} };
+        this.className = "";
+        this.clientWidth = 600;
+        this.classList = { toggle: (name, force) => {
+            const names = new Set(this.className.split(" ").filter(Boolean));
+            if (force) names.add(name);
+            else names.delete(name);
+            this.className = [...names].join(" ");
+        } };
         this.value = "";
     }
     appendChild(child) {
         this.children.push(child);
+        child.parentElement = this;
         if (this.tagName === "select" && this.children.length === 1) this.value = child.value;
         return child;
     }
@@ -25,6 +36,11 @@ class Element {
     setAttribute(name, value) { this[name] = value; }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     focus() {}
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    remove() { this.parentElement.children = this.parentElement.children.filter(child => child !== this); }
+    setPointerCapture() {}
+    getBoundingClientRect() { return { left: 20, top: 30, width: this.width / 2, height: this.height / 2 }; }
     getContext() { return new Proxy({}, { get: () => () => {} }); }
     fire(name, event = {}) { this.listeners[name]?.(event); }
 }
@@ -47,7 +63,7 @@ function storage() {
 }
 
 before(async () => {
-    server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
+    server = await createServer({ server: { middlewareMode: true, hmr: { server: createHttpServer() } }, appType: "custom", optimizeDeps: { noDiscovery: true } });
     ({ chess } = await server.ssrLoadModule("/Game.js"));
     ({ utils, _T: translate } = await server.ssrLoadModule("/Platform.ts"));
 });
@@ -60,6 +76,8 @@ after(async () => {
 });
 
 beforeEach(() => {
+    timers = new Map();
+    let timerId = 0;
     const body = new Element("body");
     globalThis.document = {
         body,
@@ -85,10 +103,23 @@ beforeEach(() => {
         innerWidth: 1000,
         innerHeight: 800,
         requestAnimationFrame() {},
+        setTimeout(handler) { timers.set(++timerId, handler); return timerId; },
+        clearTimeout(id) { timers.delete(id); },
     };
 });
 
-test("login, computer setup and a move use the chess API and ticket", t => {
+function pointer(canvas, name, row, column, black = false, extra = {}) {
+    const rect = canvas.getBoundingClientRect();
+    const field = canvas.width / 8;
+    canvas.fire(name, {
+        currentTarget: canvas, isPrimary: true, button: 0, pointerId: 1,
+        clientX: rect.left + (column + 0.5) * field / 2,
+        clientY: rect.top + (black ? row + 0.5 : 7.5 - row) * field / 2,
+        ...extra,
+    });
+}
+
+test("multiplayer login, setup and a scaled move use the chess API and ticket", t => {
     const requests = [];
     const user = { name: "Alice", startGameConfirmed: false };
     let stage = "login";
@@ -104,19 +135,16 @@ test("login, computer setup and a move use the chess API and ticket", t => {
         if (url === "/api/chess/model") {
             resolve({
                 state: { state: 1, whiteClock: 60000, blackClock: 60000 },
-                allUsers: stage === "login" ? [] : [user],
+                allUsers: stage === "login" ? [] : [user, { name: "Bob" }],
                 currentUser: stage === "login" ? null : user,
                 board: stage === "playing" ? board : null,
                 canPlayAgainstComputer: true,
-                isComputerGame: stage === "setup" || stage === "playing",
+                isComputerGame: false,
                 chessEngineNames: ["engine"],
             });
         } else if (url === "/api/chess/login") {
-            stage = "waiting";
-            resolve({ state: 2, ticket: "ticket-123" });
-        } else if (url === "/api/chess/computergame") {
             stage = "setup";
-            resolve(3);
+            resolve({ state: 2, ticket: "ticket-123" });
         } else if (url === "/api/chess/newgame") {
             stage = "playing";
             resolve(4);
@@ -128,18 +156,20 @@ test("login, computer setup and a move use the chess API and ticket", t => {
     });
 
     chess.renderInit();
+    document.getElementById("chess-mode-multiplayer").fire("click");
     document.getElementById("username-id").value = "Alice";
     find(document.body, element => element.textContent === "BUTTON_LOGIN").fire("click");
     assert.equal(window.localStorage.getItem("chessticket"), "ticket-123");
-    find(document.body, element => element.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
-    find(document.body, element => element.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
+    document.getElementById("mycolor").value = "W";
+    document.getElementById("gameoption").value = "chess30";
+    find(document.body, element => element.textContent === "BUTTON_START_GAME").fire("click");
     const start = requests.find(request => request.url === "/api/chess/newgame");
     assert.equal(start.init.headers.ticket, "ticket-123");
-    assert.deepEqual(JSON.parse(start.init.body), { MyColor: "W", GameOption: "chess60", Level: 1, ChessEngineName: "engine" });
+    assert.deepEqual(JSON.parse(start.init.body), { MyColor: "W", GameOption: "chess30", Level: 1 });
 
     const canvas = find(document.body, element => element.tagName === "canvas");
-    canvas.fire("mousedown", { offsetX: 10, offsetY: 455 });
-    canvas.fire("mouseup", { offsetX: 10, offsetY: 385 });
+    pointer(canvas, "pointerdown", 1, 0);
+    pointer(canvas, "pointerup", 2, 0);
     const move = requests.find(request => request.url === "/api/chess/place");
     assert.equal(move.init.headers.ticket, "ticket-123");
     assert.deepEqual(JSON.parse(move.init.body), { FromRow: 1, FromColumn: 0, ToRow: 2, ToColumn: 0 });
@@ -153,6 +183,7 @@ test("authentication-required login opens the portal in the same tab", t => {
         else assert.fail(`Unexpected request: ${url}`);
     });
     chess.renderInit();
+    document.getElementById("chess-mode-multiplayer").fire("click");
     document.getElementById("username-id").value = ` ${requestedName} `;
     find(document.body, element => element.textContent === "BUTTON_LOGIN").fire("click");
     assert.equal(window.location.pathname, "/desktop/");
@@ -161,6 +192,92 @@ test("authentication-required login opens the portal in the same tab", t => {
     assert.equal(params.get("username"), requestedName);
     assert.equal(window.sessionStorage.getItem("chess-portal-login-name"), requestedName);
     assert.equal(window.localStorage.getItem("chessticket"), null);
+});
+
+test("computer choice needs no chess API or login, supports both colors, and cancels pending turns on exit", t => {
+    t.mock.method(utils, "fetch_api_call", url => assert.fail(`Local game called ${url}`));
+    chess.renderInit();
+    const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+    assert.equal(find(document.body, e => e.tagName === "small" && e.className === "text-body-secondary").textContent,
+        `HEADER_CHESS v${version}`);
+    assert.equal(document.getElementById("username-id"), undefined);
+    document.getElementById("chess-mode-computer").fire("click");
+    assert.equal(document.getElementById("engine"), undefined);
+    assert.equal(document.getElementById("level"), undefined);
+    find(document.body, e => e.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
+    const canvas = document.getElementById("playground-id");
+    assert.equal(canvas.width, canvas.height);
+    pointer(canvas, "pointerdown", 1, 4);
+    canvas.fire("pointercancel", { isPrimary: true });
+    pointer(canvas, "pointerup", 3, 4);
+    assert.equal(timers.size, 0);
+    pointer(canvas, "pointerdown", 1, 4, false, { isPrimary: false });
+    pointer(canvas, "pointerup", 3, 4, false, { isPrimary: false });
+    assert.equal(timers.size, 0);
+    pointer(canvas, "pointerdown", 1, 4);
+    pointer(canvas, "pointerup", 1, 4);
+    pointer(canvas, "pointerdown", 3, 4);
+    assert.equal(timers.size, 1);
+    const [id, turn] = [...timers][0];
+    timers.delete(id);
+    turn();
+    assert.equal(timers.size, 0);
+    assert.ok(!document.getElementById("giveupbutton").className.includes("d-none"));
+    window.innerWidth = 320;
+    chess.onResize();
+    assert.ok(document.getElementById("playground-id").width <= 304);
+    find(document.body, e => e.value === "EndGame").fire("click");
+    find(document.body, e => e.value === "EndGameYes").fire("click");
+    assert.ok(document.getElementById("chess-mode-computer"));
+    document.getElementById("chess-mode-computer").fire("click");
+    document.getElementById("mycolor").value = "B";
+    find(document.body, e => e.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
+    assert.equal(timers.size, 1);
+    find(document.body, e => e.value === "EndGame").fire("click");
+    find(document.body, e => e.value === "EndGameYes").fire("click");
+    assert.equal(timers.size, 0);
+    assert.ok(document.getElementById("chess-mode-computer"));
+});
+
+test("mode selection hides shared players, Back returns, and Help remains dismissible on failure", t => {
+    t.mock.method(console, "error", () => {});
+    t.mock.method(utils, "fetch_api_call", (url, _init, resolve, reject) => {
+        if (url === "/api/chess/model") resolve({
+            state: { state: 1 }, allUsers: [{ name: "Bob" }, { name: "Other" }], isBoardFull: true,
+        });
+        else if (url.includes("/markdown/help-chess")) reject("Help unavailable");
+        else assert.fail(`Unexpected request: ${url}`);
+    });
+    t.mock.method(utils, "fetch_photo", () => {});
+    chess.renderInit();
+    assert.equal(find(document.body, e => e.textContent === "LABEL_LOGGED_IN_PLAYERS"), undefined);
+    document.getElementById("chess-mode-multiplayer").fire("click");
+    assert.ok(find(document.body, e => e.textContent === "INFO_CHESS_BOARD_FULL"));
+    find(document.body, e => e.textContent === "BUTTON_BACK").fire("click");
+    assert.ok(document.getElementById("chess-mode-computer"));
+    find(document.body, e => e["aria-label"] === "BUTTON_HELP").fire("click");
+    const dialog = find(document.body, e => e.tagName === "dialog");
+    assert.equal(dialog.open, true);
+    assert.ok(find(dialog, e => e.textContent === "TEXT_COPYRIGHT_YEAR COPYRIGHT"));
+    assert.equal(find(dialog, e => e.role === "alert").textContent, "Help unavailable");
+    dialog.fire("keydown", { key: "Escape", preventDefault() {} });
+    assert.equal(find(document.body, e => e.tagName === "dialog"), undefined);
+});
+
+test("a local timeout replaces an open resignation prompt with the game result", t => {
+    let now = 1000;
+    t.mock.method(Date, "now", () => now);
+    t.mock.method(utils, "fetch_api_call", url => assert.fail(`Local game called ${url}`));
+    chess.renderInit();
+    document.getElementById("chess-mode-computer").fire("click");
+    document.getElementById("gameoption").value = "chess15";
+    find(document.body, e => e.textContent === "BUTTON_START_COMPUTER_GAME").fire("click");
+    document.getElementById("giveupbutton").fire("click");
+    assert.ok(find(document.body, e => e.value === "GiveUpYes"));
+    now += 900001;
+    chess.onTimer();
+    assert.ok(document.getElementById("newgame"));
+    assert.equal(find(document.body, e => e.value === "GiveUpYes"), undefined);
 });
 
 test("guest view does not reuse or clear a player's saved ticket", t => {

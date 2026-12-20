@@ -15,7 +15,7 @@ export const controls = {
     createLabel(parent: HTMLElement, className?: string, text?: string): HTMLLabelElement {
         return this.create(parent, "label", className, text);
     },
-    createButton(parent: HTMLElement, text: string, action: (button: HTMLButtonElement) => void, value?: string, className = "button"): HTMLButtonElement {
+    createButton(parent: HTMLElement, text: string, action: (button: HTMLButtonElement) => void, value?: string, className = "btn btn-primary my-1 me-2"): HTMLButtonElement {
         const button = this.create(parent, "button", className, text);
         button.type = "button";
         button.title = text;
@@ -32,6 +32,13 @@ export const controls = {
         image.alt = title;
         image.draggable = false;
         return image;
+    },
+    createImageButton(parent: HTMLElement, title: string, action: () => void, image: string, size: number): HTMLButtonElement {
+        const button = this.createButton(parent, "", action, undefined, "btn btn-outline-secondary");
+        button.title = title;
+        button.setAttribute("aria-label", title);
+        this.createImg(button, undefined, size, size, image, title);
+        return button;
     },
     createInputField(parent: HTMLElement, title: string, action: () => void, className: string, size: number, maxLength: number): HTMLInputElement {
         const input = this.create(parent, "input", className);

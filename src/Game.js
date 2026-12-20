@@ -1,6 +1,9 @@
 import { controls } from "./Controls";
 import { utils, _T } from "./Platform";
 import { portalLoginMessage } from "./PortalLogin";
+import { ComputerChess } from "./ComputerChess";
+import { gameModeMessage } from "./GameMode";
+import "bootstrap/dist/css/bootstrap.min.css";
 import "./Game.css";
 import helpImage from "./assets/help.png";
 import default1 from "./assets/default1.png";
@@ -20,7 +23,9 @@ export const chess = (() => {
     // state
 
     let embedded;
-    let autoStartComputerGame;
+    let multiplayerSelected = false;
+    let computerGame;
+    let computerMoveTimer;
 
     let ticket;
     let model;
@@ -56,14 +61,11 @@ export const chess = (() => {
 
     const colorLight = "#b88b4a";
     const colorDark = "#e3c16f";
-    const colorClocks = "#7FFF00";
     const colorSelection = "#3388ff";
     const colorPreview = "black";
     const colorMoves = [colorSelection, "yellow"];
 
     const delayLastMoved = 30; // 30 frames = 0.5 seconds
-
-    let version = "1.0.0";
 
     // helper
 
@@ -71,7 +73,7 @@ export const chess = (() => {
         console.error(err);
         let error = document.getElementById("game-error");
         if (!error) {
-            error = controls.create(document.body, "p", "error");
+            error = controls.create(document.body, "p", "text-warning mt-3");
             error.id = "game-error";
             error.setAttribute("role", "alert");
         }
@@ -114,7 +116,7 @@ export const chess = (() => {
     };
 
     const enablePollState = () => {
-        if (!pollStateEnabled) {
+        if (!pollStateEnabled && !computerGame && !helpDiv?.open && (ticket || multiplayerSelected || guestMode)) {
             if (utils.is_debug()) utils.debug("POLL STATE ENABLED.");
             pollStateEnabled = true;
         }
@@ -139,11 +141,11 @@ export const chess = (() => {
     };
 
     const getPositionFromEvent = (evt) => {
-        const ymax = pixelPerField * 7;
-        const y = ymax - evt.offsetY + pixelPerField;
-        const x = evt.offsetX;
+        const rect = evt.currentTarget.getBoundingClientRect();
+        const x = (evt.clientX - rect.left) * canvas.width / rect.width;
+        const y = (evt.clientY - rect.top) * canvas.height / rect.height;
         const col = Math.floor(x / pixelPerField);
-        const row = Math.floor(y / pixelPerField);
+        const row = 7 - Math.floor(y / pixelPerField);
         if (row >= 0 && row <= 7 && col >= 0 && col <= 7) {
             if (!model.currentUser || model.currentUser.name === model.board.whitePlayer) {
                 return { row: row, col: col };
@@ -173,6 +175,7 @@ export const chess = (() => {
     };
 
     const getCapturedFigures = () => {
+        if (computerGame) return computerGame.getCapturedFigures();
         const capturedFigures = {};
         ["W", "B"].forEach((c) => {
             ["P", "N", "B", "R", "Q", "K"].forEach((t) => {
@@ -198,80 +201,20 @@ export const chess = (() => {
         return capturedFigures;
     };
 
-    const drawInfoArea = (ctx) => {
+    const drawInfoArea = () => {
         if (!model || !model.state || !model.board) return;
-        let w = formatClock(model.state.whiteClock);
-        let b = formatClock(model.state.blackClock);
-        let pw = model.board.whitePlayer;
-        let pb = model.board.blackPlayer;
-        let xoff;
-        let yoff;
-        let cy;
-        if (utils.is_mobile()) {
-            ctx.font = "11px Arial";
-            xoff = 5;
-            yoff = 20;
-            cy = 10;
-        }
-        else {
-            ctx.font = "18px Arial";
-            xoff = 10;
-            yoff = 30;
-            cy = 18;
-        }
-        ctx.fillStyle = colorClocks;
-        if (isBlackPlayer()) {
-            [w, b] = [b, w];
-            [pw, pb] = [pb, pw];
-        }
-        // info area for clock text and captured figures
-        const infoX = 8 * pixelPerField;
-        const infoY = 0;
-        const infoW = canvas.width - infoX;
-        const infoH = 8 * pixelPerField;
-        const textH = 2 * yoff;
-        // clear info area
-        ctx.clearRect(infoX, infoY, infoW, infoH);
-        // draw clock text
-        ctx.fillText(pb, infoX + xoff, cy);
-        ctx.fillText(b, infoX + xoff, cy + yoff);
-        ctx.fillText(pw, infoX + xoff, infoH - cy - yoff);
-        ctx.fillText(w, infoX + xoff, infoH - cy);
-        // draw captured figures
-        const fw = Math.floor(Math.min(infoW / 4, pixelPerField / 2));
         const capturedFigures = getCapturedFigures();
         ["W", "B"].forEach((c) => {
-            let fy;
-            if (isBlackPlayer()) {
-                fy = c == "B" ? infoY + textH : infoH - cy - yoff - fw - yoff;
-            }
-            else {
-                fy = c == "W" ? infoY + textH : infoH - cy - yoff - fw - yoff;
-            }
-            let fx = infoX;
-            let fidx = 0;
+            const timer = document.getElementById(`timer-${c}`);
+            if (timer) timer.textContent = formatClock(c === "W" ? model.state.whiteClock : model.state.blackClock);
+            const captured = document.getElementById(`captured-${c}`);
+            if (!captured || !dirty) return;
+            controls.removeAllChildren(captured);
+            const opponentColor = c === "W" ? "B" : "W";
             ["P", "B", "N", "R", "Q", "K"].forEach((t) => {
-                let cnt = capturedFigures[`${t}${c}`];
-                while (cnt > 0) {
-                    const image = figureImageMap.get(`${t}${c}`);
-                    if (embedded) {
-                        ctx.fillStyle = colorLight;
-                        ctx.fillRect(fx, fy, fw, fw);
-                    }
-                    ctx.drawImage(image, fx, fy, fw, fw);
-                    fx += fw;
-                    cnt--;
-                    fidx++;
-                    if (fidx >= 4) {
-                        fx = infoX;
-                        fidx = 0;
-                        if (isBlackPlayer()) {
-                            fy = fy + (c == "B" ? fw : -fw);
-                        }
-                        else {
-                            fy = fy + (c == "W" ? fw : -fw);
-                        }
-                    }
+                for (let count = 0; count < (capturedFigures[`${t}${opponentColor}`] ?? 0); count++) {
+                    controls.createImg(captured, "bg-warning rounded", 16, 16,
+                        figureImages[`./assets/${t}${opponentColor}.svg`], `${t}${opponentColor}`);
                 }
             });
         });
@@ -409,7 +352,7 @@ export const chess = (() => {
             if (dirty) {
                 if (utils.is_debug()) utils.debug("DRAW BOARD.");
                 drawBoard(ctx);
-                drawInfoArea(ctx);
+                drawInfoArea();
                 if (selectedFigure) {
                     drawSelectionRect(ctx, selectedFigure);
                 }
@@ -434,7 +377,7 @@ export const chess = (() => {
                 dirtyClock = false;
             }
             if (dirtyClock) {
-                drawInfoArea(ctx);
+                drawInfoArea();
                 dirtyClock = false;
             }
         }
@@ -466,7 +409,7 @@ export const chess = (() => {
 
     const setActive = (isActive) => {
         if (embedded) return;
-        document.body.className = isActive ? "active-background" : "inactive-background";
+        document.body.className = `bg-success ${isActive ? "bg-opacity-75" : "bg-opacity-25"} text-body p-2 p-md-3`;
     };
 
     const getStateMessage = () => {
@@ -480,7 +423,7 @@ export const chess = (() => {
                 else if (model.board.staleMate) {
                     msg = _T("INFO_STALE_MATE");
                 }
-                else if (model.board.timeOut) {
+                else if (model.board.timeOut && model.board.winner) {
                     msg = _T("INFO_TIME_OUT_WINNER_1", model.board.winner);
                 }
                 else if (model.board.kingStrike) {
@@ -489,14 +432,22 @@ export const chess = (() => {
                 else if (model.board.giveUp) {
                     msg = _T("INFO_GIVE_UP_WINNER_1", model.board.winner);
                 }
-                if (ticket) {
+                else if (model.board.draw) {
+                    msg = gameModeMessage("draw", utils.get_locale());
+                }
+                if (computerGame) {
+                    controls.removeAllChildren(pConfirmNextGame);
+                    controls.createButton(pConfirmNextGame, _T("BUTTON_NEXT_GAME"), startComputerGame).id = "newgame";
+                    setActive(true);
+                }
+                else if (ticket) {
                     if (model.board.nextGameRequested) {
                         if (model.currentUser.startGameConfirmed) {
                             controls.create(pConfirmNextGame, "p", undefined, _T("INFO_WAIT_CONFIRMATION"));
                             setActive(false);
                         }
                         else {
-                            controls.create(pConfirmNextGame, "span", "confirmation", _T("INFO_QUESTION_NEXT_GAME"));
+                            controls.create(pConfirmNextGame, "span", "me-2", _T("INFO_QUESTION_NEXT_GAME"));
                             controls.createButton(pConfirmNextGame, _T("BUTTON_YES"), () => btnConfirmNextGame_click(true));
                             controls.createButton(pConfirmNextGame, _T("BUTTON_NO"), () => btnConfirmNextGame_click(false));
                             setActive(true);
@@ -537,6 +488,19 @@ export const chess = (() => {
     };
 
     const placeFigure = (fromRow, fromColumn, toRow, toColumn) => {
+        if (computerGame) {
+            try {
+                computerGame.moveHuman(fromRow, fromColumn, toRow, toColumn);
+                selectedFigure = undefined;
+                refreshComputerGame();
+            }
+            catch (error) {
+                handleError(error);
+                selectedFigure = undefined;
+                dirty = true;
+            }
+            return;
+        }
         document.body.style.cursor = "wait";
         disablePollState();
         utils.fetch_api_call("/api/chess/place",
@@ -579,21 +543,26 @@ export const chess = (() => {
     const updateLastMovedButton = () => {
         const lastmoved = document.getElementById("lastmovedbutton");
         if (lastmoved) {
-            lastmoved.classList.toggle("hide", !isPlaying() || !isActivePlayer() || model.board.lastMoves.length === 0);
+            lastmoved.classList.toggle("d-none", !isPlaying() || !isActivePlayer() || model.board.lastMoves.length === 0);
         }
     };
 
     const updateGiveUpButton = () => {
         const giveup = document.getElementById("giveupbutton");
         if (giveup) {
-            giveup.classList.toggle("hide", !isPlaying() || !isActivePlayer());
+            giveup.classList.toggle("d-none", !isPlaying() || !isActivePlayer());
         }
     };
 
     const update = () => {
+        if (computerGame) {
+            refreshComputerGame();
+            return;
+        }
         disablePollState();
         utils.fetch_api_call("/api/chess/model", { headers: { "ticket": ticket } },
             (m) => {
+                if (computerGame) return;
                 if (utils.is_debug()) {
                     utils.debug(`MODEL RETRIEVED (update). New state is ${m.state.state}.`);
                     utils.debug(m);
@@ -641,22 +610,99 @@ export const chess = (() => {
         }
     };
 
-    const setPixelPerWidth = () => {
-        const xmin = utils.is_mobile() ? 330 : 400;
-        const w = Math.max(xmin, Math.min(window.innerHeight - 100, window.innerWidth - 100));
-        pixelPerField = w / 10;
-    };
-
     const setCanvasWidthAndHeight = () => {
         if (canvas) {
-            setPixelPerWidth();
-            const xoff = utils.is_mobile() ? 50 : 100;
-            canvas.width = window.innerWidth - xoff;
-            canvas.height = pixelPerField * 8;
+            const w = Math.min(canvas.parentElement.clientWidth, window.innerWidth - 16,
+                Math.max(240, window.innerHeight - 280), 720);
+            pixelPerField = Math.max(1, Math.floor(w / 8));
+            canvas.width = pixelPerField * 8;
+            canvas.height = canvas.width;
         }
     };
 
     // rendering
+
+    const cancelComputerMove = () => {
+        if (computerMoveTimer !== undefined) window.clearTimeout(computerMoveTimer);
+        computerMoveTimer = undefined;
+    };
+
+    const scheduleComputerMove = () => {
+        if (!computerGame || computerMoveTimer !== undefined || helpDiv?.open ||
+            !isPlaying() || isActivePlayer()) return;
+        const game = computerGame;
+        computerMoveTimer = window.setTimeout(() => {
+            computerMoveTimer = undefined;
+            if (computerGame !== game) return;
+            try {
+                if (!game.getModel().board.gameOver) game.moveComputer();
+                refreshComputerGame();
+            }
+            catch (error) {
+                handleError(error);
+            }
+        }, 200);
+    };
+
+    const refreshComputerGame = () => {
+        model = computerGame.getModel();
+        if (helpDiv?.open) return;
+        renderModel(model);
+        if (isPlaying() && !isActivePlayer()) scheduleComputerMove();
+        else cancelComputerMove();
+    };
+
+    const startComputerGame = () => {
+        cancelComputerMove();
+        disablePollState();
+        endGameClicked = false;
+        giveUpClicked = false;
+        selectedFigure = undefined;
+        lastPos = undefined;
+        computerGame = new ComputerChess(_T("TEXT_YOU"), _T("TEXT_COMPUTER"));
+        refreshComputerGame();
+    };
+
+    const leaveComputerGame = () => {
+        cancelComputerMove();
+        computerGame = undefined;
+        endGameClicked = false;
+        render();
+    };
+
+    const renderGameModes = (parent) => {
+        setActive(true);
+        controls.create(parent, "h2", "h5 mb-3", gameModeMessage("choose", utils.get_locale()));
+        const row = controls.createDiv(parent, "row g-3 mb-3");
+        for (const mode of ["computer", "multiplayer"]) {
+            const body = controls.createDiv(controls.createDiv(controls.createDiv(row, "col-12 col-md-6"),
+                "card h-100"), "card-body d-flex flex-column");
+            const title = mode === "computer" ? _T("BUTTON_COMPUTER_GAME") : gameModeMessage("multiplayer", utils.get_locale());
+            controls.create(body, "h3", "card-title h5", title);
+            controls.create(body, "p", "card-text", gameModeMessage(
+                mode === "computer" ? "computerDescription" : "multiplayerDescription", utils.get_locale()));
+            const button = controls.createButton(body, title, () => {
+                loginError = undefined;
+                if (mode === "computer") startComputerGame();
+                else {
+                    multiplayerSelected = true;
+                    render();
+                }
+            }, undefined, "btn btn-primary mt-auto align-self-start");
+            button.id = `chess-mode-${mode}`;
+        }
+    };
+
+    const renderPlayerInfo = (parent, color) => {
+        const info = controls.createDiv(parent, "d-flex flex-wrap align-items-center justify-content-center gap-2 mb-2");
+        controls.createImg(info, "bg-warning rounded", 24, 24, figureImages[`./assets/K${color}.svg`], color);
+        controls.create(info, "span", "fw-bold text-break",
+            color === "W" ? model.board.whitePlayer : model.board.blackPlayer);
+        const timer = controls.create(info, "span", "badge text-bg-secondary");
+        timer.id = `timer-${color}`;
+        timer.textContent = formatClock(color === "W" ? model.state.whiteClock : model.state.blackClock);
+        controls.createDiv(info, "d-flex flex-wrap gap-1").id = `captured-${color}`;
+    };
 
     const renderBoardFull = (parent) => {
         controls.create(parent, "p", undefined, _T("INFO_CHESS_BOARD_FULL"));
@@ -668,31 +714,37 @@ export const chess = (() => {
         setActive(false);
     };
 
-    const renderUserList = (parent) => {
+    const renderHeader = (parent) => {
         if (embedded) return;
-        helpDiv = controls.createDiv(document.body);
         let title = currentUser ? `${currentUser.name} - ${_T("HEADER_CHESS")}` : _T("HEADER_CHESS");
-        const h1 = controls.create(parent, "h1", undefined, title);
-        const helpImg = controls.createImg(h1, "help-button", 24, 24, helpImage, _T("BUTTON_HELP"));
-        helpImg.addEventListener("click", () => onUpdateHelp(true));
+        const header = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mb-3");
+        controls.create(header, "h1", "h4 mb-0 me-auto text-break", title);
+        controls.createImageButton(header, _T("BUTTON_HELP"), () => onUpdateHelp(true), helpImage, 24);
         if (currentUser && currentUser.photo) {
-            controls.createImg(parent, "header-profile-photo", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
+            controls.createImg(header, "rounded-circle", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
         }
+    };
+
+    const renderUserList = (parent, showPlayers = true) => {
+        renderHeader(parent);
         // draw sample chessboard
-        let sampleBoard = controls.create(parent, "canvas", "playground");
+        let sampleBoard = controls.create(controls.createDiv(parent, "d-flex justify-content-center mb-3"),
+            "canvas", "img-fluid d-block");
+        sampleBoard.setAttribute("role", "img");
+        sampleBoard.setAttribute("aria-label", _T("HEADER_CHESS"));
         sampleBoard.width = 32 * 8;
         sampleBoard.height = 32 * 8;
         let ctx = sampleBoard.getContext("2d");
         drawSampleBoard(ctx, 32);
         // render content area
-        const divContent = controls.createDiv(parent, "content");
-        if (model.allUsers.length > 0) {
+        const divContent = controls.createDiv(parent);
+        if (showPlayers && model.allUsers.length > 0) {
             controls.create(divContent, "p", undefined, _T("LABEL_LOGGED_IN_PLAYERS"));
-            const ul = controls.create(divContent, "ul");
+            const ul = controls.create(divContent, "ul", "list-unstyled");
             let idx = 1;
             model.allUsers.forEach((user) => {
-                const li = controls.create(ul, "li");
-                const img = controls.createImg(li, "player-img", 45, 45, undefined, user.name);
+                const li = controls.create(ul, "li", "d-flex align-items-center gap-2 mb-2 text-break");
+                const img = controls.createImg(li, "rounded-circle", 45, 45, undefined, user.name);
                 let photo = photos[user.name.toLowerCase()];
                 if (!photo) {
                     photo = idx === 1 ? default1 : default2;
@@ -711,7 +763,7 @@ export const chess = (() => {
                 else {
                     img.src = photo;
                 }
-                controls.create(li, "span", undefined, user.name).style.marginLeft = "10pt";
+                controls.create(li, "span", undefined, user.name);
                 idx++;
             });
         }
@@ -721,50 +773,49 @@ export const chess = (() => {
         setActive(true);
         if (!currentUser) {
             controls.create(parent, "p", undefined, _T("INFO_YOU_CAN_PLAY"));
-            let label = controls.createLabel(parent, undefined, _T("LABEL_NAME"));
+            const login = controls.createDiv(parent, "row g-2 align-items-end mb-3");
+            const field = controls.createDiv(login, "col-12 col-sm-6 col-lg-4");
+            let label = controls.createLabel(field, "form-label", _T("LABEL_NAME"));
             label.htmlFor = "username-id";
-            inputUsername = controls.createInputField(parent, _T("TEXT_NAME"), btnLogin_click, "username-input", 20, 32);
+            inputUsername = controls.createInputField(field, _T("TEXT_NAME"), btnLogin_click, "form-control", 20, 32);
             inputUsername.placeholder = _T("TEXT_NAME");
             inputUsername.id = "username-id";
             if (!utils.is_mobile()) {
                 inputUsername.focus();
             }
-            controls.createButton(parent, _T("BUTTON_LOGIN"), btnLogin_click);
+            controls.createButton(controls.createDiv(login, "col-12 col-sm-auto"), _T("BUTTON_LOGIN"), btnLogin_click);
         }
         else {
-            let parentdiv = controls.create(parent, "p");
+            let parentdiv = controls.createDiv(parent);
             controls.create(parentdiv, "p", undefined, _T("INFO_YOU_CAN_PLAY_1", currentUser.name));
-            inputUsername = controls.createInputField(parentdiv, _T("TEXT_NAME"), btnLogin_click, "hide", 20, 32);
+            inputUsername = controls.createInputField(parentdiv, _T("TEXT_NAME"), btnLogin_click, "d-none", 20, 32);
             inputUsername.value = currentUser.name;
             controls.createButton(parentdiv, _T("BUTTON_PLAY_WITH"), btnLogin_click);
         }
     };
 
     const renderWaitForUsers = (parent) => {
-        if (model.canPlayAgainstComputer) {
-            controls.create(parent, "p", "activity", _T("INFO_PLAY_AGAINST_COMPUTER"));
-            controls.createButton(parent, _T("BUTTON_START_COMPUTER_GAME"), btnPlayComputer_click);
-        }
-        else {
-            controls.create(parent, "p", "activity", _T("INFO_WAIT_FOR_OTHER_PLAYER"));
-        }
+        controls.create(parent, "p", "text-body-secondary", _T("INFO_WAIT_FOR_OTHER_PLAYER"));
         setActive(false);
     };
 
     const renderStartGame = (parent) => {
-        const labelClassname = model.isComputerGame ? "optionslabel1" : "optionslabel2";
-        const divColor = controls.createDiv(parent);
+        if (computerGame) controls.create(parent, "p", "small text-body-secondary",
+            gameModeMessage("computerEngine", utils.get_locale()));
+        const settings = controls.createDiv(parent, "row g-2 mb-3");
+        const labelClassname = "form-label";
+        const divColor = controls.createDiv(settings, "col-12 col-sm-6 col-lg-3");
         const colorOptions = [{ name: _T("OPTION_WHITE"), value: "W" }, { name: _T("OPTION_BLACK"), value: "B" }];
         const labelColor = controls.createLabel(divColor, labelClassname, _T("LABEL_COLOR") + " ");
         labelColor.htmlFor = "mycolor";
-        const selectColor = controls.createSelect(divColor, "mycolor", "options", colorOptions);
+        const selectColor = controls.createSelect(divColor, "mycolor", "form-select", colorOptions);
         if (isBlackPlayer()) {
             selectColor.value = "B";
         }
         else {
             selectColor.value = "W";
         }
-        const divGame = controls.createDiv(parent);
+        const divGame = controls.createDiv(settings, "col-12 col-sm-6 col-lg-3");
         const gameOptions = [
             { name: _T("OPTION_CHESS_MIN_1", 15), value: "chess15" },
             { name: _T("OPTION_CHESS_MIN_1", 30), value: "chess30" },
@@ -775,39 +826,39 @@ export const chess = (() => {
         }
         const labelGame = controls.createLabel(divGame, labelClassname, _T("LABEL_GAME") + " ");
         labelGame.htmlFor = "gameoption";
-        const selectGame = controls.createSelect(divGame, "gameoption", "options", gameOptions);
+        const selectGame = controls.createSelect(divGame, "gameoption", "form-select", gameOptions);
         if (model.board) {
             selectGame.value = model.board.gameOption;
         }
         else if (model.isComputerGame) {
             selectGame.value = "chess60";
         }
-        if (model.isComputerGame) {
-            const divLevel = controls.createDiv(parent);
+        if (model.isComputerGame && !computerGame) {
+            const divLevel = controls.createDiv(settings, "col-12 col-sm-6 col-lg-3");
             const levelOptions = [];
             for (let lvl = 1; lvl < 10; lvl++) {
                 levelOptions.push({ name: _T("OPTION_LEVEL_1", lvl), value: `${lvl}` });
             }
             const labelLevel = controls.createLabel(divLevel, labelClassname, _T("LABEL_LEVEL") + " ");
             labelLevel.htmlFor = "level";
-            const selectLevel = controls.createSelect(divLevel, "level", "options", levelOptions);
+            const selectLevel = controls.createSelect(divLevel, "level", "form-select", levelOptions);
             selectLevel.value = "1";
-            const divEngine = controls.createDiv(parent);
+            const divEngine = controls.createDiv(settings, "col-12 col-sm-6 col-lg-3");
             const engineOptions = [];
             model.chessEngineNames.forEach((engineName) => {
                 engineOptions.push({ name: engineName, value: engineName });
             });
             const labelEngine = controls.createLabel(divEngine, labelClassname, _T("LABEL_CHESS_ENGINE") + " ");
             labelEngine.htmlFor = "engine";
-            const selectEngine = controls.createSelect(divEngine, "engine", "options", engineOptions);
+            const selectEngine = controls.createSelect(divEngine, "engine", "form-select", engineOptions);
             selectEngine.value = model.chessEngineNames[0];
         }
-        const divActions = controls.createDiv(parent);
+        const divActions = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2");
         if (model && model.board && !model.board.gameStarted) {
             selectColor.disabled = true;
             selectGame.disabled = true;
             if (!model.currentUser.startGameConfirmed) {
-                controls.create(divActions, "span", "confirmation", _T("INFO_QUESTION_START_GAME"));
+                controls.create(divActions, "span", "me-2", _T("INFO_QUESTION_START_GAME"));
                 controls.createButton(divActions, _T("BUTTON_YES"), () => btnConfirmStartGame_click(true));
                 controls.createButton(divActions, _T("BUTTON_NO"), () => btnConfirmStartGame_click(false));
                 setActive(true);
@@ -825,17 +876,17 @@ export const chess = (() => {
     };
 
     const renderActions = (parent) => {
-        controls.create(parent, "p", undefined, "").id = "message";
-        controls.create(parent, "p", undefined, "").id = "confirmnextgame";
+        controls.create(parent, "p", "w-100 mb-1", "").id = "message";
+        controls.createDiv(parent, "w-100").id = "confirmnextgame";
         if (endGameClicked) {
-            controls.create(parent, "span", "confirmation", _T("INFO_REALLY_LOGOUT"));
+            controls.create(parent, "span", "w-100", _T("INFO_REALLY_LOGOUT"));
             controls.createButton(parent, _T("BUTTON_YES"), btnEndGame_click, "EndGameYes");
             controls.createButton(parent, _T("BUTTON_NO"), btnEndGame_click, "EndGameNo");
             setActive(true);
             return true;
         }
         if (giveUpClicked) {
-            controls.create(parent, "span", "confirmation", _T("INFO_REALLY_GIVE_UP"));
+            controls.create(parent, "span", "w-100", _T("INFO_REALLY_GIVE_UP"));
             controls.createButton(parent, _T("BUTTON_YES"), btnGiveUp_click, "GiveUpYes");
             controls.createButton(parent, _T("BUTTON_NO"), btnGiveUp_click, "GiveUpNo");
             setActive(true);
@@ -848,30 +899,40 @@ export const chess = (() => {
         return false;
     };
 
-    const renderCopyright = (parent) => {
+    const renderFooter = (parent) => {
         if (embedded) return;
-        const div = controls.createDiv(parent);
-        controls.create(div, "span", "copyright", `${_T("HEADER_CHESS")} ${version}. ${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
-        if (ticket && (!model.board || !model.board.gameStarted)) {
-            controls.createButton(div, _T("BUTTON_LOGOUT"), btnLogout_click, "Logout", "logout-button");
+        const div = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mt-3");
+        controls.create(div, "small", "text-body-secondary", `${_T("HEADER_CHESS")} v${APP_VERSION}`);
+        if (computerGame && !isGameStarted()) {
+            controls.createButton(div, _T("BUTTON_LOGOUT"), leaveComputerGame, "Logout", "btn btn-outline-light btn-sm");
         }
-        if (ticket && isGameStarted()) {
-            controls.createButton(div, _T("BUTTON_LOGOUT"), btnEndGame_click, "EndGame", "logout-button");
+        else if (ticket && (!model.board || !model.board.gameStarted)) {
+            controls.createButton(div, _T("BUTTON_LOGOUT"), btnLogout_click, "Logout", "btn btn-outline-light btn-sm");
+        }
+        if ((computerGame || ticket) && isGameStarted()) {
+            controls.createButton(div, _T("BUTTON_LOGOUT"), btnEndGame_click, "EndGame", "btn btn-outline-light btn-sm");
         }
     };
 
     const renderMainPage = (parent) => {
-        canvas = controls.create(parent, "canvas", "playground");
+        renderHeader(parent);
+        renderPlayerInfo(parent, isBlackPlayer() ? "W" : "B");
+        canvas = controls.create(controls.createDiv(parent, "d-flex justify-content-center mb-2"),
+            "canvas", "chess-board img-fluid d-block");
+        canvas.id = "playground-id";
+        canvas.setAttribute("aria-label", _T("HEADER_CHESS"));
         setCanvasWidthAndHeight();
-        canvas.addEventListener("mouseup", onCanvasMouseUp);
-        canvas.addEventListener("mousedown", onCanvasMouseDown);
-        canvas.addEventListener("mousemove", onCanvasMouseMove);
-        const divActions = controls.createDiv(parent, "actions-section");
+        canvas.addEventListener("pointerup", onCanvasPointerUp);
+        canvas.addEventListener("pointerdown", onCanvasPointerDown);
+        canvas.addEventListener("pointermove", onCanvasPointerMove);
+        canvas.addEventListener("pointercancel", onCanvasPointerCancel);
+        renderPlayerInfo(parent, isBlackPlayer() ? "B" : "W");
+        const divActions = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2");
         divActions.id = "actions";
         if (!renderActions(divActions)) {
             updateMessage();
         }
-        renderCopyright(parent);
+        renderFooter(parent);
         dirty = true;
     };
 
@@ -886,14 +947,14 @@ export const chess = (() => {
             renderMainPage(parent);
         }
         else {
-            renderUserList(parent);
+            renderUserList(parent, !computerGame);
             if (!model.isComputerGame && model.allUsers.length < 2) {
                 renderWaitForUsers(parent);
             }
             else {
                 renderStartGame(parent);
             }
-            renderCopyright(parent);
+            renderFooter(parent);
         }
     };
 
@@ -901,15 +962,21 @@ export const chess = (() => {
         model = m;
         setState(model.state.state);
         controls.removeAllChildren(document.body);
+        canvas = undefined;
+        helpDiv = undefined;
         setActive(false);
+        const divMain = controls.createDiv(document.body, "container-fluid px-0");
+        if (computerGame) {
+            if (model.board?.gameOver) giveUpClicked = false;
+            renderUsername(divMain);
+            return;
+        }
         if (!guestMode && model.allUsers.length == 0) {
             clearTicket();
         }
-        const divMain = controls.createDiv(document.body, "main");
         if (!ticket) {
-            if (embedded && !autoStartComputerGame) {
-                autoStartComputerGame = true;
-                startEmbeddedComputerGame();
+            if (embedded) {
+                startComputerGame();
                 return;
             }
             if (guestMode) {
@@ -919,50 +986,46 @@ export const chess = (() => {
                 }
                 else {
                     controls.create(divMain, "p", undefined, _T("INFO_NO_RUNNING_GAME"));
-                    renderCopyright(divMain);
+                    renderFooter(divMain);
                 }
             }
             else {
-                renderUserList(divMain);
-                if (model.isBoardFull) {
-                    renderBoardFull(divMain);
+                renderUserList(divMain, multiplayerSelected);
+                if (!multiplayerSelected) {
+                    renderGameModes(divMain);
                 }
                 else {
-                    renderLogin(divMain);
+                    controls.createButton(divMain, _T("BUTTON_BACK"), () => {
+                        multiplayerSelected = false;
+                        loginError = undefined;
+                        render();
+                    }, undefined, "btn btn-outline-light mb-3");
+                    if (model.isBoardFull) renderBoardFull(divMain);
+                    else renderLogin(divMain);
                 }
-                const error = controls.createDiv(divMain, "error");
+                const error = controls.createDiv(divMain, "text-warning mt-3");
                 error.id = "login-error-id";
                 error.setAttribute("role", "alert");
                 if (loginError) error.textContent = loginError;
-                renderCopyright(divMain);
+                renderFooter(divMain);
             }
         }
         else {
             renderUsername(divMain);
         }
-        enablePollState();
-    };
-
-    const startEmbeddedComputerGame = () => {
-        utils.fetch_api_call("/api/chess/login",
-            {
-                method: "POST",
-                headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                body: JSON.stringify(_T("TEXT_YOU"))
-            },
-            (loginModel) => {
-                setState(loginModel.state);
-                setTicket(loginModel.ticket);
-                btnPlayComputer_click();
-            },
-            handleError);
+        if (ticket || multiplayerSelected || guestMode) enablePollState();
     };
 
     const render = () => {
         const params = new URLSearchParams(window.location.search);
         embedded = params.has("embedded");
         guestMode = params.has("guest");
+        if (computerGame) {
+            refreshComputerGame();
+            return;
+        }
         if (params.has("portal-login")) {
+            multiplayerSelected = true;
             window.history.replaceState(null, "", window.location.pathname);
             suppressSavedTicket = true;
             const name = utils.get_session_storage("chess-portal-login-name");
@@ -995,10 +1058,14 @@ export const chess = (() => {
         }
         selectedFigure = undefined;
         lastPos = undefined;
-        setPixelPerWidth();
         disablePollState();
+        if (!ticket && !multiplayerSelected && !guestMode) {
+            renderModel({ state: { state: 0 }, allUsers: [] });
+            return;
+        }
         utils.fetch_api_call("/api/chess/model", { headers: { "ticket": ticket } },
             (m) => {
+                if (computerGame) return;
                 if (utils.is_debug()) {
                     utils.debug(`MODEL RETRIEVED (render). New state is ${m.state.state}.`);
                     utils.debug(m);
@@ -1011,6 +1078,11 @@ export const chess = (() => {
 
     const renderInit = () => {
         currentUser = undefined;
+        multiplayerSelected = false;
+        loginError = undefined;
+        suppressSavedTicket = false;
+        cancelComputerMove();
+        computerGame = undefined;
         dirty = false;
         dirtyClock = false;
         frameCounterlastMoved = delayLastMoved;
@@ -1040,7 +1112,8 @@ export const chess = (() => {
 
     // callbacks
 
-    const onCanvasMouseUp = (evt) => {
+    const onCanvasPointerUp = (evt) => {
+        if (!evt.isPrimary || evt.button !== 0) return;
         if (isPlaying() && isActivePlayer()) {
             const pos = getPositionFromEvent(evt);
             if (pos) {
@@ -1056,7 +1129,9 @@ export const chess = (() => {
         }
     };
 
-    const onCanvasMouseDown = (evt) => {
+    const onCanvasPointerDown = (evt) => {
+        if (!evt.isPrimary || evt.button !== 0) return;
+        evt.currentTarget.setPointerCapture(evt.pointerId);
         if (isPlaying() && isActivePlayer()) {
             const pos = getPositionFromEvent(evt);
             if (pos) {
@@ -1066,7 +1141,8 @@ export const chess = (() => {
         }
     };
 
-    const onCanvasMouseMove = (evt) => {
+    const onCanvasPointerMove = (evt) => {
+        if (!evt.isPrimary) return;
         if (isPlaying() && isActivePlayer()) {
             const pos = getPositionFromEvent(evt);
             if (pos) {
@@ -1084,21 +1160,53 @@ export const chess = (() => {
         }
     };
 
+    const onCanvasPointerCancel = (evt) => {
+        if (!evt.isPrimary) return;
+        selectedFigure = undefined;
+        lastPos = undefined;
+        dirty = true;
+    };
+
     const onUpdateHelp = (show) => {
-        if (helpDiv) {
-            helpDiv.className = show ? "help-div" : undefined;
-            controls.removeAllChildren(helpDiv);
-            if (show) {
-                let contentDiv = controls.createDiv(helpDiv, "help-content");
-                let mdDiv = controls.createDiv(contentDiv, "help-item");
-                utils.fetch_api_call(`/api/pwdman/markdown/help-chess?locale=${utils.get_locale()}`, undefined,
-                    (html) => {
-                        if (utils.is_debug()) utils.debug("HELP RETRIEVED");
-                        mdDiv.innerHTML = html;
-                    }
-                );
-                controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
+        if (!show) {
+            if (helpDiv) {
+                helpDiv.close();
+                helpDiv.remove();
+                helpDiv = undefined;
             }
+            if (computerGame) refreshComputerGame();
+            else enablePollState();
+        }
+        else if (!helpDiv) {
+            disablePollState();
+            cancelComputerMove();
+            helpDiv = controls.create(document.body, "dialog", "col-11 col-md-8 col-lg-6 border-0 rounded p-3 bg-body text-body");
+            helpDiv.setAttribute("aria-label", _T("BUTTON_HELP"));
+            helpDiv.addEventListener("cancel", event => {
+                event.preventDefault();
+                onUpdateHelp(false);
+            });
+            helpDiv.addEventListener("keydown", event => {
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    onUpdateHelp(false);
+                }
+            });
+            const contentDiv = controls.createDiv(helpDiv);
+            controls.create(contentDiv, "h2", "h5", _T("BUTTON_HELP"));
+            const mdDiv = controls.createDiv(contentDiv, "text-break");
+            controls.create(contentDiv, "p", "small text-body-secondary mt-3 mb-2",
+                `${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
+            utils.fetch_api_call(`/api/pwdman/markdown/help-chess?locale=${encodeURIComponent(utils.get_locale())}`, undefined,
+                html => { mdDiv.innerHTML = html; },
+                error => {
+                    console.error(error);
+                    mdDiv.textContent = error;
+                    mdDiv.className = "alert alert-danger";
+                    mdDiv.setAttribute("role", "alert");
+                });
+            helpDiv.showModal();
+            controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
         }
     };
 
@@ -1156,17 +1264,6 @@ export const chess = (() => {
             });
     };
 
-    const btnPlayComputer_click = () => {
-        disablePollState();
-        utils.fetch_api_call("/api/chess/computergame", { method: "POST", headers: { "ticket": ticket } },
-            (state) => {
-                if (utils.is_debug()) utils.debug(`COMPUTER GAME. New state is ${state}.`);
-                setState(state);
-                render();
-            },
-            handleError);
-    };
-
     const btnNextGame_click = () => {
         disablePollState();
         utils.fetch_api_call("/api/chess/nextgame", { method: "POST", headers: { "ticket": ticket } },
@@ -1198,6 +1295,16 @@ export const chess = (() => {
         const myColor = document.getElementById("mycolor").value;
         const gameOption = document.getElementById("gameoption").value;
         if (myColor && gameOption) {
+            if (computerGame) {
+                try {
+                    computerGame.start(myColor, gameOption);
+                    refreshComputerGame();
+                }
+                catch (error) {
+                    handleError(error);
+                }
+                return;
+            }
             const settings = {
                 MyColor: myColor,
                 GameOption: gameOption,
@@ -1252,6 +1359,20 @@ export const chess = (() => {
 
     const btnGiveUp_click = (elem) => {
         if (elem.value == "GiveUpYes") {
+            if (computerGame) {
+                cancelComputerMove();
+                try {
+                    computerGame.resign();
+                    giveUpClicked = false;
+                    refreshComputerGame();
+                }
+                catch (error) {
+                    giveUpClicked = false;
+                    refreshComputerGame();
+                    handleError(error);
+                }
+                return;
+            }
             disablePollState();
             utils.fetch_api_call("/api/chess/giveup", { method: "POST", headers: { "ticket": ticket } },
                 (state) => {
@@ -1274,6 +1395,10 @@ export const chess = (() => {
 
     const btnEndGame_click = (elem) => {
         if (elem.value == "EndGameYes") {
+            if (computerGame) {
+                leaveComputerGame();
+                return;
+            }
             disablePollState();
             utils.fetch_api_call("/api/chess/logout", { method: "POST", headers: { "ticket": ticket } },
                 (state) => {
@@ -1349,7 +1474,7 @@ export const chess = (() => {
                         else {
                             render();
                         }
-                    } else if (model && model.board && model.board.gameStarted) {
+                    } else if (!computerGame && model && model.board && model.board.gameStarted) {
                         model.state = sm;
                         dirtyClock = true;
                     }
@@ -1364,6 +1489,13 @@ export const chess = (() => {
     };
 
     const onTimer = () => {
+        if (computerGame) {
+            const wasOver = model.board?.gameOver;
+            model = computerGame.getModel();
+            dirtyClock = true;
+            if (!wasOver && model.board?.gameOver && !helpDiv?.open) renderModel(model);
+            return;
+        }
         if (!pollStateEnabled) return;
         if (model && model.board && model.board.gameStarted && referenceTime) {
             const elapsed = Date.now() - referenceTime;
